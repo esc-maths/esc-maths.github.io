@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; background: #111; overflow: hidden; font-family: sans-serif; }
+  button { font-size: 14px; padding: 4px 10px; margin: 2px; border: 1px solid #666; border-radius: 6px;
+           background: #222; color: #eee; cursor: pointer; }
+  button.on { background: #f72585; border-color: #f72585; color: #fff; }
+</style>
+</head>
+<body>
+<script>
+// Stage 1 = the ORIGINAL Iris data (150 real flowers, from the CSV).
+// Later stages = the same 150 real flowers + extra simulated flowers drawn from
+// the distribution of each species (mean, spread, correlation fitted from the real data).
+// Columns used (by position): 2 = petal length, 3 = petal width, 4 = species.
+
+const COLS = ['#4cc9f0', '#f9c74f', '#f72585'];
+const XMIN = 0.5, XMAX = 7.5, YMIN = 0, YMAX = 3;
+const GW = 70, GH = 30;                 // grid cells used as the "model"
+const SIZES = [150, 1500, 15000];
+
+let table, real = [], SPECIES = [];
+let N = SIZES[0], counts, layer, acc = 0, unknown = 0, btns = [];
+let px, py, pw, ph;
+
+function preload() {
+  table = loadTable('../../../2201nsc/sketches/pca-iris-svd/iris/iris.data.csv', ',', 'header');
+}
+
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  textFont('sans-serif');
+  parseIris();
+  SIZES.forEach((n, i) => {
+    const b = createButton(i === 0 ? 'Original 150' : n.toLocaleString());
+    b.mousePressed(() => { N = n; build(); });
+    btns.push(b);
+  });
+  layoutAll();
+  build();
+}
+
+function parseIris() {
+  const idx = {};
+  for (const r of table.getRows()) {
+    const x = r.getNum(2), y = r.getNum(3);
+    const name = String(r.getString(4)).replace('Iris-', '').trim();
+    if (isNaN(x) || isNaN(y) || !name) continue;
+    if (!(name in idx)) { idx[name] = SPECIES.length; SPECIES.push({ name, col: COLS[SPECIES.length % 3], pts: [] }); }
+    const s = idx[name];
+    SPECIES[s].pts.push([x, y]);
+    real.push({ s, x, y, real: true });
+  }
+  // fit mean, spread and correlation per species
+  for (const sp of SPECIES) {
+    const xs = sp.pts.map(p => p[0]), ys = sp.pts.map(p => p[1]);
+    const mean = a => a.reduce((u, v) => u + v, 0) / a.length;
+    sp.mx = mean(xs); sp.my = mean(ys);
+    const sd = (a, m) => Math.sqrt(mean(a.map(v => (v - m) ** 2)));
+    sp.sx = sd(xs, sp.mx); sp.sy = sd(ys, sp.my);
+    const cov = mean(sp.pts.map(p => (p[0] - sp.mx) * (p[1] - sp.my)));
+    sp.rho = constrain(cov / (sp.sx * sp.sy || 1), -0.95, 0.95);
+  }
+}
+
+function windowResized() { resizeCanvas(windowWidth, windowHeight); layoutAll(); build(); }
+
+function layoutAll() {
+  px = 45; py = 10; pw = min(width * 0.58, 700); ph = height - 45;
+  const rx = px + pw + 30;
+  btns.forEach((b, i) => b.position(rx + i * (i === 0 ? 0 : 20) + (i > 0 ? 98 + (i - 1) * 72 : 0), 38));
+}
+
+function sample() {
+  const s = floor(random(SPECIES.length)), c = SPECIES[s];
+  const z1 = randomGaussian(), z2 = randomGaussian();
+  return { s,
+    x: c.mx + c.sx * z1,
+    y: c.my + c.sy * (c.rho * z1 + Math.sqrt(1 - c.rho * c.rho) * z2) };
+}
+
+function cellOf(x, y) {
+  const i = floor(map(x, XMIN, XMAX, 0, GW)), j = floor(map(y, YMIN, YMAX, 0, GH));
+  return (i < 0 || j < 0 || i >= GW || j >= GH) ? null : [i, j];
+}
+
+// "Model": majority vote of the training flowers in the 3x3 cells around a location
+function predict(x, y) {
+  const c = cellOf(x, y); if (!c) return null;
+  const v = new Array(SPECIES.length).fill(0);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const i = c[0] + a, j = c[1] + b;
+    if (i >= 0 && j >= 0 && i < GW && j < GH) for (let k = 0; k < v.length; k++) v[k] += counts[j][i][k];
+  }
+  const tot = v.reduce((u, w) => u + w, 0);
+  if (tot === 0) return null;
+  const k = v.indexOf(max(v));
+  return { k, conf: v[k] / tot, tot };
+}
+
+function build() {
+  randomSeed(7);
+  counts = Array.from({ length: GH }, () => Array.from({ length: GW }, () => new Array(SPECIES.length).fill(0)));
+  const pts = real.slice();                       // always start from the real data
+  while (pts.length < N) pts.push(sample());      // then add simulated flowers
+  for (const p of pts) { const c = cellOf(p.x, p.y); if (c) counts[c[1]][c[0]][p.s]++; }
+
+  // test on 600 brand-new (simulated) flowers
+  let ok = 0, unk = 0; randomSeed(99);
+  for (let t = 0; t < 600; t++) {
+    const p = sample(), r = predict(p.x, p.y);
+    if (!r) unk++; else if (r.k === p.s) ok++;
+  }
+  acc = ok / 600; unknown = unk / 600;
+
+  layer = createGraphics(pw, ph); layer.pixelDensity(1);
+  const cw = pw / GW, ch = ph / GH;
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    const x = map(i + 0.5, 0, GW, XMIN, XMAX), y = map(j + 0.5, 0, GH, YMIN, YMAX);
+    const r = predict(x, y);
+    layer.noStroke();
+    if (r) { const c = color(SPECIES[r.k].col); c.setAlpha(70 + 70 * r.conf); layer.fill(c); }
+    else layer.fill(28);
+    layer.rect(i * cw, ph - (j + 1) * ch, cw + 1, ch + 1);
+  }
+  const X = x => map(x, XMIN, XMAX, 0, pw), Y = y => ph - map(y, YMIN, YMAX, 0, ph);
+  // simulated points first (faint), real points on top (outlined)
+  layer.noStroke();
+  for (const p of pts) {
+    if (p.real) continue;
+    const c = color(SPECIES[p.s].col); c.setAlpha(N > 3000 ? 160 : 210); layer.fill(c);
+    layer.circle(X(p.x), Y(p.y), N > 3000 ? 2 : 3.5);
+  }
+  layer.stroke(255); layer.strokeWeight(1.2);
+  for (const p of real) { layer.fill(SPECIES[p.s].col); layer.circle(X(p.x), Y(p.y), 8); }
+  btns.forEach((b, i) => b.class(SIZES[i] === N ? 'on' : ''));
+}
+
+function draw() {
+  background(17);
+  image(layer, px, py);
+  noFill(); stroke(120); rect(px, py, pw, ph);
+  noStroke(); fill(190); textSize(12); textAlign(CENTER);
+  text('petal length (cm)', px + pw / 2, py + ph + 28);
+  push(); translate(14, py + ph / 2); rotate(-HALF_PI); text('petal width (cm)', 0, 0); pop();
+
+  const rx = px + pw + 30;
+  textAlign(LEFT); fill(255); textSize(18);
+  text(N.toLocaleString() + ' flowers' + (N > real.length ? ' (' + real.length + ' real + ' + (N - real.length).toLocaleString() + ' added)' : ' (real data)'), rx, 28);
+
+  textSize(13); fill(190); text('Accuracy on 600 new flowers', rx, 100);
+  fill(40); rect(rx, 108, 250, 18, 4);
+  fill(acc > 0.85 ? '#52b788' : acc > 0.6 ? '#f9c74f' : '#e5383b');
+  rect(rx, 108, 250 * acc, 18, 4);
+  fill(255); textSize(14); text(round(acc * 100) + '%', rx + 258, 122);
+  fill(160); textSize(12);
+  text(round(unknown * 100) + '% fell in empty regions (no data → no answer)', rx, 144);
+
+  const mx = map(mouseX, px, px + pw, XMIN, XMAX), my = map(mouseY, py + ph, py, YMIN, YMAX);
+  if (mouseX > px && mouseX < px + pw && mouseY > py && mouseY < py + ph) {
+    stroke(255); noFill(); circle(mouseX, mouseY, 14);
+    const r = predict(mx, my);
+    noStroke(); textSize(14);
+    if (r) { fill(SPECIES[r.k].col); text('Prediction: ' + SPECIES[r.k].name, rx, 185);
+             fill(190); textSize(12); text(round(r.conf * 100) + '% of ' + r.tot + ' nearby flowers agree', rx, 204); }
+    else { fill('#aaa'); text('Prediction: ??? (no data here)', rx, 185); }
+  } else { noStroke(); fill(140); textSize(12); text('Hover over the plot to classify a new flower', rx, 185); }
+
+  noStroke();
+  SPECIES.forEach((s, i) => { fill(s.col); circle(rx + 6, 235 + i * 20, 10); fill(200); textSize(12); text(s.name, rx + 20, 239 + i * 20); });
+}
+</script>
+</body>
+</html>
