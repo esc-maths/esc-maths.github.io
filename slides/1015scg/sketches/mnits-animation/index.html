@@ -1,224 +1,252 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Neural network recognising digits</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
-<style>
-  html, body { margin: 0; background: #000; }
-  body { display: flex; justify-content: center; align-items: center; height: 100vh; width: 100vw; overflow: hidden; }
-  canvas { display: block; }
-</style>
-</head>
-<body>
-<script>
-const CYCLE = 12;
-const starts = [0.8, 2.6, 4.4, 6.2];
-const FEATURES = ['Upper loop', 'Lower loop', 'Vertical stroke', 'Diagonal', 'Horizontal bar', 'Left curve', 'Right curve', 'Bottom tail'];
-
-// bitmaps: 10 rows x 8 cols
-const DIGITS = [
-  { d: 2, why: "Curve on top + diagonal + flat base → it’s a 2!",
-  feat: [0.3, 0.05, 0.1, 0.95, 0.9, 0.1, 0.7, 0.2], conf: { 7: 0.2 } },
-  { d: 4, why: "Diagonal + horizontal bar + vertical stroke → a 4!",
-    rows: ["......1.", ".....11.", "....1.1.", "...1..1.", "..1...1.", ".1111111", "......1.", "......1.", "......1.", "......1."],
-    feat: [0.1, 0.05, 0.9, 0.85, 0.9, 0.1, 0.1, 0.05], conf: { 9: 0.25 } },
-  { d: 0, why: "A tall closed curve (both loops) → it’s a 0!",
-    rows: ["..1111..", ".11..11.", "11....11", "1......1", "1......1", "1......1", "1......1", "11....11", ".11..11.", "..1111.."],
-    feat: [0.85, 0.85, 0.2, 0.1, 0.05, 0.75, 0.8, 0.05], conf: { 6: 0.2 } },
-  { d: 7, why: "Horizontal bar + long diagonal → it’s a 7!",
-    rows: ["11111111", "......1.", ".....1..", ".....1..", "....1...", "....1...", "...1....", "...1....", "..1.....", "..1....."],
-    feat: [0.05, 0.05, 0.2, 0.95, 0.95, 0.1, 0.05, 0.6], conf: { 1: 0.15 } },
-  { d: 8, why: "Loop on top + loop below → it’s an 8!",
-    rows: ["..1111..", ".11..11.", ".11..11.", "..1111..", ".11..11.", "11....11", "11....11", "11....11", ".11..11.", "..1111.."],
-    feat: [0.95, 0.95, 0.1, 0.2, 0.05, 0.2, 0.85, 0.1], conf: { 3: 0.2, 0: 0.15 } }
-];
-
-let layers, W = [], SC = 1;
-
-const IMG_FILES = { 4: 'four.png', 0: 'zero.png', 2: 'two.png', 7: 'seven.png', 8: 'eight.png' };
-const IMGS = {};
-
-function preload() {
-  for (const d in IMG_FILES) IMGS[d] = loadImage(IMG_FILES[d]);
-}
-
-function setup() {
-  createCanvas(700, 450);
-  fitCanvas();
-  textFont('Georgia');
-  randomSeed(11);
-  const outY = [];
-  for (let i = 0; i < 10; i++) outY.push(70 + i * 37);
-  const hid = [];
-  for (let i = 0; i < 8; i++) hid.push(70 + i * 48);
-  layers = [
-    { x: 215, ys: [66, 112, 158, 204, 276, 322, 368, 414] },
-    { x: 320, ys: hid },
-    { x: 410, ys: hid },
-    { x: 585, ys: outY }
-  ];
-  for (let l = 0; l < 3; l++) {
-    W[l] = [];
-    for (let a = 0; a < layers[l].ys.length; a++) {
-      W[l][a] = [];
-      for (let b = 0; b < layers[l + 1].ys.length; b++) W[l][a][b] = random();
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Neural network recognising digits</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <style>
+    html,
+    body {
+      margin: 0;
+      background: #000;
     }
-  }
-  // per-digit activations
-  for (const D of DIGITS) {
-    D.in = Array.from({ length: 8 }, () => random(0.1, 0.95));
-    D.h1 = Array.from({ length: 8 }, () => random(0.1, 0.9));
-    D.out = Array.from({ length: 10 }, () => random(0.02, 0.07));
-    for (const k in D.conf) D.out[k] = D.conf[k];
-    D.out[D.d] = 1;
-    D.act = [D.in, D.h1, D.feat, D.out];
-  }
-}
 
-// scale the 700x450 drawing to fill the window (keeps aspect ratio, stays sharp)
-function fitCanvas() {
-  const PAD = 20; // margin around the sketch, in screen pixels
-  SC = min((windowWidth - 2 * PAD) / 700, (windowHeight - 2 * PAD) / 450);
-  resizeCanvas(700 * SC, 450 * SC);
-}
-function windowResized() { fitCanvas(); }
-// double-click (or double-tap) toggles fullscreen
-function doubleClicked() { fullscreen(!fullscreen()); }
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
 
-const ease = x => x * x * (3 - 2 * x);
-const prog = (i, t) => constrain((t - starts[i]) / 1.5, 0, 1);
+    canvas {
+      display: block;
+    }
+  </style>
+</head>
 
-function draw() {
-  background(0);
-  scale(SC);
-  const tt = millis() / 1000;
-  const t = tt % CYCLE;
-  const D = DIGITS[floor(tt / CYCLE) % DIGITS.length];
-  const fade = t > CYCLE - 1.2 ? constrain((CYCLE - t) / 1.2, 0, 1) : 1;
-  const st = i => ease(prog(i, t)) * fade;
+<body>
+  <script>
+    const CYCLE = 12;
+    const starts = [0.8, 2.6, 4.4, 6.2];
+    const FEATURES = ['Upper loop', 'Lower loop', 'Vertical stroke', 'Diagonal', 'Horizontal bar', 'Left curve', 'Right curve', 'Bottom tail'];
 
-  drawInputImage(D, t, fade);
-  drawArrow(t, fade);
+    // bitmaps: 10 rows x 8 cols
+    const DIGITS = [
+      {
+        d: 2, why: "Curve on top + diagonal + flat base → it’s a 2!",
+        feat: [0.3, 0.05, 0.1, 0.95, 0.9, 0.1, 0.7, 0.2], conf: { 7: 0.2 }
+      },
+      {
+        d: 4, why: "Diagonal + horizontal bar + vertical stroke → a 4!",
+        rows: ["......1.", ".....11.", "....1.1.", "...1..1.", "..1...1.", ".1111111", "......1.", "......1.", "......1.", "......1."],
+        feat: [0.1, 0.05, 0.9, 0.85, 0.9, 0.1, 0.1, 0.05], conf: { 9: 0.25 }
+      },
+      {
+        d: 0, why: "A tall closed curve (both loops) → it’s a 0!",
+        rows: ["..1111..", ".11..11.", "11....11", "1......1", "1......1", "1......1", "1......1", "11....11", ".11..11.", "..1111.."],
+        feat: [0.85, 0.85, 0.2, 0.1, 0.05, 0.75, 0.8, 0.05], conf: { 6: 0.2 }
+      },
+      {
+        d: 7, why: "Horizontal bar + long diagonal → it’s a 7!",
+        rows: ["11111111", "......1.", ".....1..", ".....1..", "....1...", "....1...", "...1....", "...1....", "..1.....", "..1....."],
+        feat: [0.05, 0.05, 0.2, 0.95, 0.95, 0.1, 0.05, 0.6], conf: { 1: 0.15 }
+      },
+      {
+        d: 8, why: "Loop on top + loop below → it’s an 8!",
+        rows: ["..1111..", ".11..11.", ".11..11.", "..1111..", ".11..11.", "11....11", "11....11", "11....11", ".11..11.", "..1111.."],
+        feat: [0.95, 0.95, 0.1, 0.2, 0.05, 0.2, 0.85, 0.1], conf: { 3: 0.2, 0: 0.15 }
+      }
+    ];
 
-  // connections
-  for (let l = 0; l < 3; l++) {
-    const A = layers[l], B = layers[l + 1];
-    const s = st(l + 1), rawP = prog(l + 1, t);
-    for (let a = 0; a < A.ys.length; a++) {
-      for (let b = 0; b < B.ys.length; b++) {
-        const w = W[l][a][b];
-        const strength = D.act[l][a] * w * s;
-        stroke(255, (22 + 150 * strength) * fade);
-        strokeWeight(0.6 + strength * 0.8);
-        line(A.x, A.ys[a], B.x, B.ys[b]);
-        if (rawP > 0 && rawP < 1 && w > 0.55 && D.act[l][a] > 0.4 && fade === 1) {
-          const e = ease(rawP);
-          noStroke(); fill(255, 230, 120, 230);
-          circle(lerp(A.x, B.x, e), lerp(A.ys[a], B.ys[b], e), 4);
+    let layers, W = [], SC = 1;
+
+    const IMG_FILES = { 4: 'four.png', 0: 'zero.png', 2: 'two.png', 7: 'seven.png', 8: 'eight.png' };
+    const IMGS = {};
+
+    function preload() {
+      for (const d in IMG_FILES) IMGS[d] = loadImage(IMG_FILES[d]);
+    }
+
+    function setup() {
+      createCanvas(700, 450);
+      fitCanvas();
+      textFont('Georgia');
+      randomSeed(11);
+      const outY = [];
+      for (let i = 0; i < 10; i++) outY.push(70 + i * 37);
+      const hid = [];
+      for (let i = 0; i < 8; i++) hid.push(70 + i * 48);
+      layers = [
+        { x: 215, ys: [66, 112, 158, 204, 276, 322, 368, 414] },
+        { x: 320, ys: hid },
+        { x: 410, ys: hid },
+        { x: 585, ys: outY }
+      ];
+      for (let l = 0; l < 3; l++) {
+        W[l] = [];
+        for (let a = 0; a < layers[l].ys.length; a++) {
+          W[l][a] = [];
+          for (let b = 0; b < layers[l + 1].ys.length; b++) W[l][a][b] = random();
         }
       }
+      // per-digit activations
+      for (const D of DIGITS) {
+        D.in = Array.from({ length: 8 }, () => random(0.1, 0.95));
+        D.h1 = Array.from({ length: 8 }, () => random(0.1, 0.9));
+        D.out = Array.from({ length: 10 }, () => random(0.02, 0.07));
+        for (const k in D.conf) D.out[k] = D.conf[k];
+        D.out[D.d] = 1;
+        D.act = [D.in, D.h1, D.feat, D.out];
+      }
     }
-  }
 
-  // neurons
-  for (let l = 0; l < 4; l++) {
-    const L = layers[l], s = st(l);
-    for (let i = 0; i < L.ys.length; i++) {
-      stroke(255, 255 * fade); strokeWeight(1.5);
-      fill(255 * D.act[l][i] * s);
-      circle(L.x, L.ys[i], l === 3 ? 24 : 26);
+    // scale the 700x450 drawing to fill the window (keeps aspect ratio, stays sharp)
+    function fitCanvas() {
+      const PAD = 20; // margin around the sketch, in screen pixels
+      SC = min((windowWidth - 2 * PAD) / 700, (windowHeight - 2 * PAD) / 450);
+      resizeCanvas(700 * SC, 450 * SC);
     }
-  }
+    function windowResized() { fitCanvas(); }
+    // double-click (or double-tap) toggles fullscreen
+    function doubleClicked() { fullscreen(!fullscreen()); }
 
-  // ellipsis + 784 + bracket
-  noStroke(); fill(255, 255 * fade);
-  for (let k = 0; k < 3; k++) circle(215, 228 + k * 12, 3);
-  textAlign(RIGHT, CENTER); textSize(26);
-  text('784', 168, 240);
-  stroke(255, 255 * fade); strokeWeight(2);
-  line(182, 66, 182, 414);
+    const ease = x => x * x * (3 - 2 * x);
+    const prog = (i, t) => constrain((t - starts[i]) / 1.5, 0, 1);
 
-  // feature icons
-  const s2 = st(2);
-  for (let i = 0; i < 8; i++) drawIcon(i, 445, layers[2].ys[i], s2);
+    function draw() {
+      background(0);
+      scale(SC);
+      const tt = millis() / 1000;
+      const t = tt % CYCLE;
+      const D = DIGITS[floor(tt / CYCLE) % DIGITS.length];
+      const fade = t > CYCLE - 1.2 ? constrain((CYCLE - t) / 1.2, 0, 1) : 1;
+      const st = i => ease(prog(i, t)) * fade;
 
-  // yellow highlight on strongest feature neuron
-  let best = 0;
-  for (let i = 1; i < 8; i++) if (D.feat[i] > D.feat[best]) best = i;
-  const showHL = t > 7.2 && t < CYCLE - 1.2;
-  if (showHL) {
-    const pulse = 0.6 + 0.4 * sin(millis() / 180);
-    noFill(); stroke(255, 220, 0, 255 * pulse); strokeWeight(2.5);
-    rect(393, layers[2].ys[best] - 19, 78, 38, 3);
-  }
+      drawInputImage(D, t, fade);
+      drawArrow(t, fade);
 
-  // output labels
-  const so = st(3);
-  textAlign(LEFT, CENTER); textSize(18);
-  for (let i = 0; i < 10; i++) {
-    noStroke();
-    fill(255, (i === D.d && so > 0.5 ? 255 : 150) * fade);
-    text(i, 606, layers[3].ys[i]);
-  }
-  if (so > 0.5) {
-    noFill(); stroke(255, 90 * so * fade); strokeWeight(4);
-    circle(585, layers[3].ys[D.d], 32 + 4 * sin(millis() / 200));
-  }
+      // connections
+      for (let l = 0; l < 3; l++) {
+        const A = layers[l], B = layers[l + 1];
+        const s = st(l + 1), rawP = prog(l + 1, t);
+        for (let a = 0; a < A.ys.length; a++) {
+          for (let b = 0; b < B.ys.length; b++) {
+            const w = W[l][a][b];
+            const strength = D.act[l][a] * w * s;
+            stroke(255, (22 + 150 * strength) * fade);
+            strokeWeight(0.6 + strength * 0.8);
+            line(A.x, A.ys[a], B.x, B.ys[b]);
+            if (rawP > 0 && rawP < 1 && w > 0.55 && D.act[l][a] > 0.4 && fade === 1) {
+              const e = ease(rawP);
+              noStroke(); fill(255, 230, 120, 230);
+              circle(lerp(A.x, B.x, e), lerp(A.ys[a], B.ys[b], e), 4);
+            }
+          }
+        }
+      }
 
-  // caption
-  let msg;
-  if (t < 2.6) msg = 'Input: pixel brightness values';
-  else if (t < 4.4) msg = 'Hidden layer: small patterns (edges)';
-  else if (t < 6.2) msg = 'Hidden layer: bigger parts (loops, strokes)';
-  else if (t < 8.8) msg = FEATURES[best] + ' neuron… maybe…';
-  else msg = D.why;
-  noStroke(); fill(255, 255 * fade);
-  textAlign(CENTER, CENTER); textSize(30);
-  text(msg, 385, 20);
-}
+      // neurons
+      for (let l = 0; l < 4; l++) {
+        const L = layers[l], s = st(l);
+        for (let i = 0; i < L.ys.length; i++) {
+          stroke(255, 255 * fade); strokeWeight(1.5);
+          fill(255 * D.act[l][i] * s);
+          circle(L.x, L.ys[i], l === 3 ? 24 : 26);
+        }
+      }
 
-function drawInputImage(D, t, fade) {
-  const x = 5, y = 90, w = 100, h = 101;
-  const img = IMGS[D.d];
-  const reveal = constrain((t - 0.2) / 0.9, 0, 1);
-  if (img && img.width > 0 && reveal > 0) {
-    tint(255, 255 * fade);
-    image(img, x, y, w, h * reveal, 0, 0, img.width, img.height * reveal);
-    noTint();
-  }
-  noFill(); stroke(91, 192, 222, 255 * fade); strokeWeight(2);
-  rect(x, y, w, h);
-}
+      // ellipsis + 784 + bracket
+      noStroke(); fill(255, 255 * fade);
+      for (let k = 0; k < 3; k++) circle(215, 228 + k * 12, 3);
+      textAlign(RIGHT, CENTER); textSize(26);
+      text('784', 168, 240);
+      stroke(255, 255 * fade); strokeWeight(2);
+      line(182, 66, 182, 414);
 
-function drawArrow(t, fade) {
-  const a = constrain((t - 1.0) / 0.8, 0, 1) * fade;
-  if (a <= 0) return;
-  const y = 140, x1 = 113, tip = 168 + 3 * sin(millis() / 300);
-  stroke(91, 192, 222, 255 * a); strokeWeight(3);
-  line(x1, y, tip - 8, y);
-  noStroke(); fill(91, 192, 222, 255 * a);
-  triangle(tip, y, tip - 13, y - 8, tip - 13, y + 8);
-}
+      // feature icons
+      const s2 = st(2);
+      for (let i = 0; i < 8; i++) drawIcon(i, 445, layers[2].ys[i], s2);
 
-function drawIcon(i, x, y, a) {
-  if (a <= 0) return;
-  const al = 255 * a;
-  noFill(); stroke(91, 192, 222, al); strokeWeight(2);
-  rect(x - 13, y - 13, 26, 26);
-  push(); translate(x, y);
-  strokeWeight(2.5);
-  if (i === 0) { stroke(255, 220, 0, al); ellipse(0, -3, 14, 9); }
-  else if (i === 1) { stroke(120, 200, 120, al); ellipse(0, 4, 10, 8); }
-  else if (i === 2) { stroke(240, 90, 90, al); line(0, -8, 1, 8); }
-  else if (i === 3) { stroke(90, 140, 240, al); line(-6, 5, 6, -5); }
-  else if (i === 4) { stroke(240, 150, 190, al); line(-7, 0, 7, 1); }
-  else if (i === 5) { stroke(240, 170, 90, al); arc(3, 0, 12, 18, HALF_PI, PI + HALF_PI); }
-  else if (i === 6) { stroke(170, 130, 240, al); arc(-3, 0, 12, 18, -HALF_PI, HALF_PI); }
-  else { stroke(120, 220, 230, al); arc(-2, -4, 12, 12, 0, HALF_PI); }
-  pop();
-}
-</script>
+      // yellow highlight on strongest feature neuron
+      let best = 0;
+      for (let i = 1; i < 8; i++) if (D.feat[i] > D.feat[best]) best = i;
+      const showHL = t > 7.2 && t < CYCLE - 1.2;
+      if (showHL) {
+        const pulse = 0.6 + 0.4 * sin(millis() / 180);
+        noFill(); stroke(255, 220, 0, 255 * pulse); strokeWeight(2.5);
+        rect(393, layers[2].ys[best] - 19, 78, 38, 3);
+      }
+
+      // output labels
+      const so = st(3);
+      textAlign(LEFT, CENTER); textSize(18);
+      for (let i = 0; i < 10; i++) {
+        noStroke();
+        fill(255, (i === D.d && so > 0.5 ? 255 : 150) * fade);
+        text(i, 606, layers[3].ys[i]);
+      }
+      if (so > 0.5) {
+        noFill(); stroke(255, 90 * so * fade); strokeWeight(4);
+        circle(585, layers[3].ys[D.d], 32 + 4 * sin(millis() / 200));
+      }
+
+      // caption
+      let msg;
+      if (t < 2.6) msg = 'Input: pixel brightness values';
+      else if (t < 4.4) msg = 'Hidden layer: small patterns (edges)';
+      else if (t < 6.2) msg = 'Hidden layer: bigger parts (loops, strokes)';
+      else if (t < 8.8) msg = FEATURES[best] + ' neuron… maybe…';
+      else msg = D.why;
+      noStroke(); fill(255, 255 * fade);
+      textAlign(CENTER, CENTER); textSize(30);
+      text(msg, 385, 20);
+    }
+
+    function drawInputImage(D, t, fade) {
+      const x = 5, y = 90, w = 100, h = 101;
+      const img = IMGS[D.d];
+      const reveal = constrain((t - 0.2) / 0.9, 0, 1);
+      if (img && img.width > 0 && reveal > 0) {
+        tint(255, 255 * fade);
+        image(img, x, y, w, h * reveal, 0, 0, img.width, img.height * reveal);
+        noTint();
+      }
+      noFill(); stroke(91, 192, 222, 255 * fade); strokeWeight(2);
+      rect(x, y, w, h);
+    }
+
+    function drawArrow(t, fade) {
+      const a = constrain((t - 1.0) / 0.8, 0, 1) * fade;
+      if (a <= 0) return;
+      const y = 140, x1 = 113, tip = 168 + 3 * sin(millis() / 300);
+      stroke(91, 192, 222, 255 * a); strokeWeight(3);
+      line(x1, y, tip - 8, y);
+      noStroke(); fill(91, 192, 222, 255 * a);
+      triangle(tip, y, tip - 13, y - 8, tip - 13, y + 8);
+    }
+
+    function drawIcon(i, x, y, a) {
+      if (a <= 0) return;
+      const al = 255 * a;
+      noFill(); stroke(91, 192, 222, al); strokeWeight(2);
+      rect(x - 13, y - 13, 26, 26);
+      push(); translate(x, y);
+      strokeWeight(2.5);
+      if (i === 0) { stroke(255, 220, 0, al); ellipse(0, -3, 14, 9); }
+      else if (i === 1) { stroke(120, 200, 120, al); ellipse(0, 4, 10, 8); }
+      else if (i === 2) { stroke(240, 90, 90, al); line(0, -8, 1, 8); }
+      else if (i === 3) { stroke(90, 140, 240, al); line(-6, 5, 6, -5); }
+      else if (i === 4) { stroke(240, 150, 190, al); line(-7, 0, 7, 1); }
+      else if (i === 5) { stroke(240, 170, 90, al); arc(3, 0, 12, 18, HALF_PI, PI + HALF_PI); }
+      else if (i === 6) { stroke(170, 130, 240, al); arc(-3, 0, 12, 18, -HALF_PI, HALF_PI); }
+      else { stroke(120, 220, 230, al); arc(-2, -4, 12, 12, 0, HALF_PI); }
+      pop();
+    }
+  </script>
 </body>
+
 </html>
