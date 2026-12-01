@@ -1,8 +1,7 @@
-
 let gridSize = 28;
 let cellSize = 14;
-let gx = 254;
-let gy = 28;
+let gx = (750 - 28 * 14) / 2; // centred horizontally (179)
+let gy = 22;
 
 let digit = [
   [6, 4, 22, 4],
@@ -19,17 +18,17 @@ let showNumbers;
 let normalizeNumbers;
 
 function setup() {
-  createCanvas(700, 480);
+  createCanvas(750, 500);
   pixelDensity(1);
 
   showNumbers = createCheckbox(" Display pixel values", false);
-  showNumbers.position(360, 430);
+  showNumbers.position(gx, 438);
   showNumbers.style("color", "#ffffff");
   showNumbers.style("font-size", "16px");
   showNumbers.style("font-family", "Arial");
 
   normalizeNumbers = createCheckbox(" Normalise pixel values (0–1)", false);
-  normalizeNumbers.position(360, 455);
+  normalizeNumbers.position(gx, 464);
   normalizeNumbers.style("color", "#ffffff");
   normalizeNumbers.style("font-size", "16px");
   normalizeNumbers.style("font-family", "Arial");
@@ -56,17 +55,13 @@ function draw() {
         strokeWeight(0.6);
         rect(px, py, cellSize, cellSize);
 
-        // Convert to normalised value if selected
-        let displayValue = normalise
-          ? formatNormalised(value)
-          : value;
+        let displayValue = normalise ? formatNormalised(value) : value;
 
         fill(0);
         noStroke();
         textAlign(CENTER, CENTER);
         textSize(9);
         text(displayValue, px + cellSize / 2, py + cellSize / 2);
-
       } else {
         // Original grayscale image
         fill(value);
@@ -83,52 +78,59 @@ function draw() {
   strokeWeight(1);
   rect(gx, gy, gridSize * cellSize, gridSize * cellSize);
 
-  // Hover information
+  // Fixed preview square on the left (always drawn, filled on hover)
+  let boxX = 20;
+  let boxY = gy + 34;
+  let boxSize = 100;
+
+  noFill();
+  stroke(90);
+  strokeWeight(1);
+  rect(boxX, boxY, boxSize, boxSize);
+
+  // Hover
   let mx = floor((mouseX - gx) / cellSize);
   let my = floor((mouseY - gy) / cellSize);
+  let inside = mx >= 0 && mx < gridSize && my >= 0 && my < gridSize;
 
-  if (
-    mx >= 0 && mx < gridSize &&
-    my >= 0 && my < gridSize
-  ) {
+  if (inside) {
+    cursor(HAND); // pointer cursor over the image
+
     let value = pixelValue(mx + 0.5, my + 0.5);
+    let hoverValue = normalise ? formatNormalised(value) : value;
 
+    // Highlight the hovered cell in the grid
     noFill();
     stroke(255, 10, 70);
     strokeWeight(2);
-    rect(
-      gx + mx * cellSize,
-      gy + my * cellSize,
-      cellSize,
-      cellSize
-    );
+    rect(gx + mx * cellSize, gy + my * cellSize, cellSize, cellSize);
 
+    // Pixel coordinate
     fill(255);
     noStroke();
     textAlign(LEFT, CENTER);
-    textSize(28);
+    textSize(25);
+    text(`Pixel: (${mx}, ${my})`, boxX, gy + 14);
 
-    let hoverValue = normalise
-      ? formatNormalised(value)
-      : value;
+    // Preview square with the pixel's colour and value
+    fill(value);
+    stroke(255, 10, 70);
+    strokeWeight(2);
+    rect(boxX, boxY, boxSize, boxSize);
 
-    text(
-      `Pixel: (${mx}, ${my})\nValue: ${hoverValue}`,
-      40, 158
-    );
+    fill(value > 128 ? 0 : 255);
+    noStroke();
+    textAlign(CENTER, CENTER);
+    textSize(34);
+    text(hoverValue, boxX + boxSize / 2, boxY + boxSize / 2);
+  } else {
+    cursor(ARROW); // restore the cursor outside the image
   }
 }
 
-// Format normalised values:
-// Keep integers as integers; otherwise show two decimal places.
+// Normalised value with no trailing zeros: 0.60 -> 0.6, 1.00 -> 1, 0.00 -> 0
 function formatNormalised(value) {
-  let normalised = value / 255;
-
-  if (Number.isInteger(normalised)) {
-    return normalised.toString();
-  }
-
-  return normalised.toFixed(2);
+  return parseFloat((value / 255).toFixed(2)).toString();
 }
 
 // Return grayscale intensity: 0 = black, 255 = white
