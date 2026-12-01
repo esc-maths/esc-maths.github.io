@@ -331,9 +331,391 @@
 
 				</section>
 
-				
+
 
 			</section>
+
+			<section>
+
+				<section data-auto-animate>
+					<h4>Example: Handwritten Digit Recognition</h4>
+
+					<div class="left-txt size-80">
+						<p>
+							The <strong>MNIST dataset</strong> is a collection of handwritten
+							digit images commonly used to train and test machine learning models.
+						</p>
+
+						<div style="display: flex; align-items: center; gap: 35px;">
+							<div style="width: 45%; text-align: center;">
+								<img src="images/lec-11/mnist-sample.png" style="width: 100%; max-width: 360px;">
+								<p style="font-size: 65%;">
+									Examples of handwritten digits
+								</p>
+							</div>
+
+							<div style="flex: 1;">
+								<ul>
+									<li class="fragment">
+										<strong>70,000 images</strong> of handwritten digits.
+									</li>
+									<li class="fragment">
+										Each image contains <strong>28 × 28 pixels</strong>.
+									</li>
+									<li class="fragment">
+										Images are grayscale (black, white and shades of grey).
+									</li>
+									<li class="fragment">
+										Each image has a label from <strong>0 to 9</strong>.
+									</li>
+								</ul>
+
+								<p class="fragment">
+									<strong>Dataset split:</strong>
+								</p>
+								<ul>
+									<li class="fragment">60,000 training images</li>
+									<li class="fragment">10,000 testing images</li>
+								</ul>
+							</div>
+						</div>
+
+						<p class="fragment" style="font-size: 85%; margin-top: 10px;">
+							The task: teach a computer to recognise which digit appears in an image.
+						</p>
+					</div>
+				</section>
+
+				<section data-auto-animate>
+					<h4>Step 1: Preparing the Data</h4>
+
+					<div class="size-80">
+						<p>
+							Before training, images must be converted into numerical data.
+						</p>
+					</div>
+
+					<div style="text-align: center;">
+						<iframe data-src="sketches/mnist-viz/"
+							style="width: 700px;height:480px; border: none;"></iframe>
+					</div>
+
+					<br />
+				</section>
+
+
+				<section data-auto-animate>
+					<h4>Step 1: Preparing the Data</h4>
+
+					<div>
+						<img style="width: 500px;" src="images/lec-11/mnist-01.png">
+					</div>
+
+					<div class="size-80">
+
+						<p>
+							Each pixel is represented by a number between 0 and 255.
+						</p>
+
+
+					</div>
+				</section>
+				<section data-auto-animate>
+					<h4>Step 1: Preparing the Data</h4>
+
+					<div>
+
+						<img style="width: 500px;" src="images/lec-11/mnist-02.png">
+
+					</div>
+
+					<div class="size-80">
+						<p>
+							The 28 × 28 image is converted into a vector of 784 values.
+						</p>
+					</div>
+				</section>
+
+				<section data-auto-animate>
+					<h4>Step 1: Preparing the Data</h4>
+
+					<div>
+						<img style="width: 500px;" src="images/lec-11/mnist-03.png">
+					</div>
+
+					<div class="size-80">
+						<p>
+							Divide each pixel value by 255 to obtain values between 0 and 1.
+						</p>
+
+
+
+					</div>
+				</section>
+
+
+				<section data-auto-animate>
+					<h4>Step 1: Preparing the Data</h4>
+
+					<div style="
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 25px;
+        margin-top: 20px;
+    ">
+
+						<!-- MNIST image -->
+						<img style="width: 460px; margin: 0;" src="images/lec-11/mnist-03.png">
+
+						<!-- Arrow -->
+						<div style="
+            font-size: 55px;
+            font-weight: bold;
+        ">
+							→
+						</div>
+
+						<!-- Numerical representation -->
+						<div style="text-align: center;">
+							<p class="size-70" style="margin-bottom: 8px;">
+								784 pixel values
+							</p>
+
+							<pre style="
+                font-size: 22px;
+                line-height: 1.45;
+                color: #7dd3fc;
+                background: #171717;
+                border: 1px solid #444;
+                border-radius: 8px;
+                padding: 12px 20px;
+                margin: 0;
+                text-align: center;
+            ">0.00
+0.00
+0.02
+0.15
+0.48
+0.82
+1.00
+0.96
+0.73
+0.31
+0.08
+0.00
+⋮</pre>
+						</div>
+					</div>
+
+					<div class="size-80" style="margin-top: 25px;">
+						<p>
+							Divide each pixel value by 255 to obtain values between 0 and 1.
+						</p>
+					</div>
+				</section>
+
+
+				<section data-auto-animate>
+					<h4>Step 2: Building the Neural Network</h4>
+
+					<div class="size-80">
+						<p>
+							We use a neural network to learn patterns from the pixel values.
+						</p>
+
+						<div style="text-align: center; margin-top: -20px;">
+							<img src="images/lec-11/nn-01.png"
+								style="width: 90%; max-height: 460px; object-fit: contain;">
+						</div>
+
+
+						<p style="margin-top: -20px;">
+							<strong>Input layer:</strong> 784 neurons, one for each pixel.
+						</p>
+
+
+					</div>
+					<br/>
+				</section>
+				<section data-auto-animate>
+					<h4>Step 2: Building the Neural Network</h4>
+
+					<div class="size-80">
+						<p>
+							We use a neural network to learn patterns from the pixel values.
+						</p>
+
+						<div style="text-align: center; margin-top: -20px;">
+							<img src="images/lec-11/nn-03.png"
+								style="width: 90%; max-height: 460px; object-fit: contain;">
+						</div>
+
+
+						<p style="margin-top: -20px;">
+							<strong>Hidden layers:</strong> 128 and 64 neurons that learn
+								patterns and features in the images.
+						</p>
+
+
+					</div>
+					<br/>
+				</section>
+				<section data-auto-animate>
+					<h4>Step 2: Building the Neural Network</h4>
+
+					<div class="size-80">
+						<p>
+							We use a neural network to learn patterns from the pixel values.
+						</p>
+
+						<div style="text-align: center; margin-top: -20px;">
+							<img src="images/lec-11/nn-04.png"
+								style="width: 90%; max-height: 460px; object-fit: contain;">
+						</div>
+
+
+						<p style="margin-top: -20px;">
+							<strong>Output layer:</strong> 10 neurons, representing digits
+								0, 1, 2, ..., 9.
+						</p>
+
+
+					</div>
+					<br/>
+				</section>
+				
+
+
+				<section data-auto-animate>
+					<h4>Step 3: Training the Neural Network</h4>
+
+					<div class="left-txt size-80">
+						<p>
+							The network learns by comparing its predictions with the correct answers.
+						</p>
+
+						<div style="display: flex; align-items: center; justify-content: space-around;
+                        text-align: center; margin: 25px 0;">
+
+							<div style="width: 25%;">
+								<div style="font-size: 220%; margin-bottom: -30px;">
+									<img style="width: 140px;" src="images/lec-11/eight.png">
+								</div>
+								<strong>Input image</strong>
+							</div>
+
+							<div style="font-size: 150%;">→</div>
+
+							<div style="width: 25%;">
+								<div style="font-size: 180%;">🧠</div>
+								<strong>Prediction</strong>
+							</div>
+
+							<div style="font-size: 150%;">→</div>
+
+							<div style="width: 25%;">
+								<div style="font-size: 180%;">📊</div>
+								<strong>Error calculation</strong>
+							</div>
+						</div>
+
+						
+					</div>
+
+					<div class="left-txt size-75">
+						<ul>
+							<li class="fragment">
+								<strong>Forward propagation:</strong> The image passes through
+								the network to produce a prediction.
+							</li>
+							<li class="fragment">
+								<strong>Loss function:</strong> Measures the difference between
+								the prediction and the correct digit.
+							</li>
+							<li class="fragment">
+								<strong>Backpropagation:</strong> Calculates how the weights
+								should change to reduce the error.
+							</li>
+							<li class="fragment">
+								<strong>Optimisation:</strong> Updates the weights using an
+								algorithm such as Adam.
+							</li>
+						</ul>
+
+						<p class="fragment">
+							This process is repeated many times (epochs) until the network
+							learns to recognise the digits.
+						</p>
+					</div>
+				</section>
+
+
+				<section data-auto-animate>
+					<h4>Step 4: Testing and Making Predictions</h4>
+
+					<div class="left-txt size-85">
+						<p>
+							Once trained, the neural network can recognise digits it has
+							never seen before.
+						</p>
+
+						<div style="display: flex; align-items: center; justify-content: space-around;
+                        text-align: center; margin: 30px 0;">
+
+							<div style="width: 25%;">
+								<div style="font-size: 220%; margin-bottom: -30px;">
+									<img style="width: 140px;" src="images/lec-11/other-seven.png">
+								</div>
+								<strong>New image</strong>
+							</div>
+
+							<div style="font-size: 160%;">→</div>
+
+							<div style="width: 25%;">
+								<div style="font-size: 220%;">🧠</div>
+								<strong>Trained network</strong>
+							</div>
+
+							<div style="font-size: 160%;">→</div>
+
+							<div style="width: 25%;">
+								<div style="font-size: 220%;">7️⃣</div>
+								<strong>Predicted digit</strong>
+							</div>
+						</div>
+
+						
+					</div>
+
+					<div class="left-txt size-75">
+						<ul>
+							<li class="fragment">
+								Test the model using the 10,000 images that were not used
+								for training.
+							</li>
+							<li class="fragment">
+								Calculate the accuracy: the proportion of correctly
+								classified images.
+							</li>
+							<li class="fragment">
+								For a new image, the network calculates a probability
+								for each possible digit.
+							</li>
+							<li class="fragment">
+								The digit with the highest probability becomes the prediction.
+							</li>
+						</ul>
+
+						<p class="fragment">
+							<strong>Key idea:</strong> The computer is not memorising individual
+							images. It is learning patterns that help it recognise new handwriting.
+						</p>
+					</div>
+				</section>
+
+			</section>
+
 
 			<section>
 				<section data-auto-animate>
