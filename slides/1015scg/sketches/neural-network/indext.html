@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MNIST training loop</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #fff; overflow: hidden; }
+  body { display: flex; flex-direction: column; font-family: Helvetica, Arial, sans-serif; }
+  #stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  canvas { position: absolute; top: 0; left: 0; display: block; }
+  #bar { display: flex; justify-content: center; gap: 10px; padding: 8px 12px 12px; }
+  #bar button {
+    font: 600 15px Helvetica, Arial, sans-serif; color: #333; background: #f1f1f4;
+    border: 1px solid #d0d0d8; border-radius: 20px; padding: 8px 22px; cursor: pointer;
+  }
+  #bar button:hover { background: #e6e6ec; }
+  #bar button:active { transform: translateY(1px); }
+  #bar button.on { background: #2870e6; border-color: #2870e6; color: #fff; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="bar">
+  <button id="nextBtn">Next</button>
+  <button id="autoBtn">Auto play</button>
+  <button id="restartBtn">Restart</button>
+</div>
+<script>
+// Simplified MNIST training loop: forward -> loss -> backprop -> update, repeated over epochs.
+// Canvas is 700x450 so it fits an iframe of that size.
+
+const TOTAL = 12;               // epochs shown
+const SIZES = [6, 8, 8, 10];    // nodes drawn per layer (just for intuition)
+const CX = [150, 260, 370, 470];
+const SP = [40, 34, 34, 27];
+const GAP = 26;   // extra space in the middle of the input layer for the "⋮" dots
+const CY = 195;
+const BAR_X = 506, BAR_W = 110;
+const TARGET = 8;
+const DESIGN_W = 700, DESIGN_H = 450;   // layout coordinates
+const PAD = 16;                         // padding around the sketch, in pixels
+// 300x302 PNG. Paths are tried in order, relative to this HTML file; add your own if needed.
+const IMG_PATHS = ["images/lec-11/eight.png", "../images/lec-11/eight.png", "../../images/lec-11/eight.png", "eight.png"];
+const IMG_W = 72;                            // drawn width in layout units (height follows the 300x302 aspect ratio)
+let img = null;
+
+const EIGHT = [
+  "..1111..",
+  ".11..11.",
+  ".11..11.",
+  "..1111..",
+  "..1111..",
+  ".11..11.",
+  ".11..11.",
+  ".11..11.",
+  "..1111.."
+];
+
+const L0 = [0.2, -0.5, 0.9, 2.2, -0.3, 0.6, -1.0, 0.4, 0.1, 0.3];   // untrained logits (wrongly says 3)
+const L1 = [-1.0, -0.6, -0.9, -0.4, -1.2, -0.5, -0.8, -0.3, 5.0, 0.0]; // trained logits (says 8)
+
+const STEPS = [
+  { name: "1 Forward",  col: [40, 110, 230],  desc: "Forward propagation: the image passes through the network and produces a prediction." },
+  { name: "2 Loss",     col: [140, 70, 190],  desc: "Loss function: measures the gap between the prediction and the correct digit (8)." },
+  { name: "3 Backprop", col: [220, 60, 60],   desc: "Backpropagation: works backwards to find how each weight contributed to the error." },
+  { name: "4 Optimise", col: [225, 150, 20],  desc: "Optimisation: an algorithm such as Adam nudges every weight to reduce the error." }
+];
+
+let W0 = [], W1 = [], A0 = [], A1 = [];
+// State = the step currently shown. A finished step stays on screen (and highlighted)
+// until Next (or auto play) moves on to the following step.
+let epoch = 0, phase = 0, t = 0;
+let started = false;    // false = nothing has run yet (start / after Restart)
+let playing = false;    // auto play on/off
+let stepping = false;   // 'Next' pressed: animate one step, then stop
+let hist = [];
+
+function loadInputImage(k) {
+  if (k >= IMG_PATHS.length) return;           // none found: a visible placeholder is drawn instead
+  loadImage(IMG_PATHS[k], im => { img = im; }, () => loadInputImage(k + 1));
+}
+
+function setup() {
+  const st = document.getElementById("stage");
+  createCanvas(st.clientWidth, st.clientHeight).parent(st);
+  document.getElementById("nextBtn").addEventListener("click", onNext);
+  document.getElementById("autoBtn").addEventListener("click", onAuto);
+  document.getElementById("restartBtn").addEventListener("click", onRestart);
+  textFont("Helvetica, Arial, sans-serif");
+  loadInputImage(0);
+  randomSeed(7);
+  for (let c = 0; c < 3; c++) {
+    W0[c] = []; W1[c] = [];
+    for (let i = 0; i < SIZES[c]; i++) {
+      W0[c][i] = []; W1[c][i] = [];
+      for (let j = 0; j < SIZES[c + 1]; j++) {
+        W0[c][i][j] = random(-1, 1);
+        W1[c][i][j] = random(-1, 1);
+      }
+    }
+  }
+  for (let l = 0; l < 3; l++) {
+    A0[l] = []; A1[l] = [];
+    for (let i = 0; i < SIZES[l]; i++) {
+      A0[l][i] = random(0, 0.6);
+      A1[l][i] = random(0.2, 1);
+    }
+  }
+  resetAnim();
+}
+
+function resetAnim() {
+  epoch = 0; phase = 0; t = 0; started = false;
+  hist = [lossAt(pAt(0))];
+}
+
+function syncSize() {
+  const st = document.getElementById("stage");
+  const w = st.clientWidth, h = st.clientHeight;
+  if (w > 0 && h > 0 && (w !== width || h !== height)) resizeCanvas(w, h);
+}
+function windowResized() { syncSize(); }
+
+function updateButtons() {
+  const b = document.getElementById("autoBtn");
+  b.textContent = playing ? "Pause" : "Auto play";
+  b.classList.toggle("on", playing);
+}
+function isDone() { return started && epoch >= TOTAL - 1 && phase === 3 && t >= 1; }
+
+function gotoNextPhase() {
+  if (!started) { started = true; phase = 0; t = 0; return; }
+  phase++;
+  if (phase === 4) { phase = 0; epoch++; }
+  t = 0;
+}
+
+function onNext() {
+  playing = false;                              // stepping by hand takes over from auto play
+  if (isDone()) resetAnim();
+  if (!started || t >= 1) gotoNextPhase();      // previous step finished: move to the next one
+  stepping = true;                              // animate it, then stop
+  updateButtons();
+}
+function onAuto() {
+  playing = !playing;
+  stepping = false;
+  if (playing && isDone()) resetAnim();
+  updateButtons();
+}
+function onRestart() {
+  resetAnim();
+  stepping = false;
+  updateButtons();
+}
+
+function ease(x) { return x * x * (3 - 2 * x); }
+function pAt(e) { return 1 - exp(-0.25 * e); }
+function nodeY(l, i) {
+  let y = CY + (i - (SIZES[l] - 1) / 2) * SP[l];
+  if (l === 0) y += (i < SIZES[l] / 2 ? -GAP / 2 : GAP / 2);   // open a gap in the middle of the input layer for the dots
+  return y;
+}
+
+function probs(p) {
+  const z = L0.map((v, i) => lerp(v, L1[i], p));
+  const m = max(z);
+  const e = z.map(v => exp(v - m));
+  const s = e.reduce((a, b) => a + b, 0);
+  return e.map(v => v / s);
+}
+function lossAt(p) { return -log(probs(p)[TARGET]); }
+
+// Frames per step (60 fps). The first two epochs are slow so each step can be explained.
+const SLOW = [80, 80, 80, 200];   // forward, loss, backprop, optimisation
+const FAST = [20, 20, 20, 50];
+function phaseFrames() { return (epoch < 2 ? SLOW : FAST)[phase]; }
+
+function advance() {
+  if (!started) { if (playing) gotoNextPhase(); return; }
+  if (t < 1) {
+    if (!playing && !stepping) return;
+    t = min(1, t + 1 / phaseFrames());
+    if (t >= 1) {
+      stepping = false;                         // a single step is done: stay on it
+      if (phase === 3) hist.push(lossAt(pAt(epoch + 1)));
+      if (isDone()) { playing = false; updateButtons(); }
+    }
+    return;
+  }
+  if (playing && !isDone()) gotoNextPhase();    // auto play continues; Next waits for a click
+}
+
+function draw() {
+  syncSize();
+  advance();
+  background(255);
+
+  const done = isDone();
+  const ph = started ? phase : 0;
+  const tt = started ? t : 0;
+  const e = epoch + (ph === 3 ? ease(tt) : 0);
+  const p = pAt(min(e, TOTAL));
+  const pr = probs(p);
+  const loss = -log(pr[TARGET]);
+  const r = ph === 0 ? tt * 4 : 4;       // forward reveal 0..4
+  const rb = ph === 2 ? tt * 3.2 : 0;    // backward reveal
+
+  // The layout was designed on 700x450. Scale it uniformly to fit the window, keep padding, centre it.
+  const s = min((width - 2 * PAD) / DESIGN_W, (height - 2 * PAD) / DESIGN_H);
+  push();
+  translate((width - DESIGN_W * s) / 2, (height - DESIGN_H * s) / 2);
+  scale(s);
+  drawHeader(done, loss, ph);
+  drawInput();
+  drawConnections(p, ph, r, rb, tt);
+  drawNodes(p, pr, ph, r);
+  drawBars(pr, ph, r, tt);
+  drawPanel(done, ph);
+  drawLossChart();
+  pop();
+}
+
+function drawHeader(done, loss, ph) {
+  noStroke();
+  fill(60); textAlign(LEFT, CENTER); textSize(15); textStyle(BOLD);
+  text("Epoch " + (done ? TOTAL : epoch + 1) + " / " + TOTAL, 20, 20);
+
+  textAlign(RIGHT, CENTER);
+  if (ph === 1) { fill(140, 70, 190); textSize(18); } else { fill(60); textSize(15); }
+  text("Loss " + nf(loss, 1, 2), 680, 20);
+
+  textStyle(NORMAL); textSize(11); fill(130); textAlign(CENTER, CENTER);
+  const names = ["Input", "Hidden", "Hidden", "Output"];
+  for (let l = 0; l < 4; l++) text(names[l], CX[l], 46);
+}
+
+function drawInput() {
+  const x0 = 28;
+  let w = IMG_W, h = IMG_W * 302 / 300;
+  if (img && img.width > 0) {
+    h = w * img.height / img.width;
+    image(img, x0, CY - h / 2, w, h);
+  } else {
+    // image not found: placeholder, so it is obvious the PNG is missing
+    noStroke(); fill(240); rect(x0, CY - h / 2, w, h);
+    fill(160); textAlign(CENTER, CENTER); textSize(10);
+    text("eight.png\nnot found", x0 + w / 2, CY);
+  }
+  noFill(); stroke(150); strokeWeight(1);
+  rect(x0, CY - h / 2, w, h);
+  noStroke(); fill(90); textAlign(CENTER, CENTER); textSize(11);
+  text("Input image", x0 + w / 2, CY + h / 2 + 14);
+  fill(40, 150, 80); textStyle(BOLD);
+  text("Correct label: 8", x0 + w / 2, CY + h / 2 + 30);
+  textStyle(NORMAL);
+}
+
+function drawConnections(p, ph, r, rb, tt) {
+  // image -> input nodes
+  stroke(200); strokeWeight(0.6);
+  for (let i = 0; i < SIZES[0]; i++) line(28 + IMG_W + 2, CY, CX[0], nodeY(0, i));
+
+  for (let c = 0; c < 3; c++) {
+    for (let i = 0; i < SIZES[c]; i++) {
+      for (let j = 0; j < SIZES[c + 1]; j++) {
+        const w = lerp(W0[c][i][j], W1[c][i][j], p);
+        const x1 = CX[c], y1 = nodeY(c, i), x2 = CX[c + 1], y2 = nodeY(c + 1, j);
+        if (w >= 0) stroke(50, 110, 220, 85); else stroke(230, 120, 40, 85);
+        strokeWeight(0.3 + abs(w) * 2.2);
+        line(x1, y1, x2, y2);
+
+        if (ph === 3) {   // weights being updated: flash
+          stroke(255, 180, 0, 130 * sin(tt * PI));
+          strokeWeight(0.3 + abs(w) * 2.2);
+          line(x1, y1, x2, y2);
+        }
+        if (ph === 0 && r > c && r < c + 1) {         // forward signal
+          const f = r - c;
+          noStroke(); fill(40, 110, 230);
+          ellipse(lerp(x1, x2, f), lerp(y1, y2, f), 4.5);
+        }
+        if (ph === 2) {                                 // error signal, right to left
+          const f = rb - (2 - c);
+          if (f > 0) {
+            stroke(220, 60, 60, 60); strokeWeight(0.3 + abs(w) * 2.2);
+            line(x1, y1, x2, y2);
+          }
+          if (f > 0 && f < 1) {
+            noStroke(); fill(220, 60, 60);
+            ellipse(lerp(x2, x1, f), lerp(y2, y1, f), 4.5);
+          }
+        }
+      }
+    }
+  }
+  strokeWeight(1);
+}
+
+function drawNodes(p, pr, ph, r) {
+  const pred = pr.indexOf(max(pr));
+  for (let l = 0; l < 4; l++) {
+    const lit = ph === 0 ? constrain(r - (l - 1), 0, 1) : 1;
+    for (let i = 0; i < SIZES[l]; i++) {
+      const v = l === 3 ? pr[i] : lerp(A0[l][i], A1[l][i], p);
+      const col = lerpColor(color(238), color(40, 110, 230), constrain(v, 0, 1) * lit);
+      stroke(70); strokeWeight(1);
+      fill(col);
+      ellipse(CX[l], nodeY(l, i), l === 3 ? 18 : 22);
+      if (l === 3) {
+        noStroke(); fill(70); textAlign(CENTER, CENTER); textSize(10);
+        text(i, CX[l] + 22, nodeY(l, i));
+      }
+    }
+  }
+  // vertical "⋮" in the middle of the input layer: there are more input neurons in between
+  noStroke(); fill(110);
+  for (let k = -1; k <= 1; k++) ellipse(CX[0], CY + k * 7, 3.5);
+  // highlight target and wrong prediction once the output is known
+  if (ph >= 1 || r >= 4) {
+    noFill(); strokeWeight(2.5);
+    stroke(40, 170, 90); ellipse(CX[3], nodeY(3, TARGET), 25);
+    if (pred !== TARGET) { stroke(220, 60, 60); ellipse(CX[3], nodeY(3, pred), 25); }
+  }
+  strokeWeight(1);
+}
+
+function drawBars(pr, ph, r, tt) {
+  const show = ph === 0 ? constrain(r - 3, 0, 1) : 1;
+  const pred = pr.indexOf(max(pr));
+  textAlign(LEFT, CENTER); textSize(10);
+  for (let i = 0; i < 10; i++) {
+    const y = nodeY(3, i);
+    noStroke(); fill(240); rect(BAR_X, y - 6, BAR_W, 12, 2);
+    const w = BAR_W * pr[i] * show;
+    if (i === TARGET) fill(60, 170, 90);
+    else if (i === pred) fill(220, 80, 80);
+    else fill(165);
+    rect(BAR_X, y - 6, w, 12, 2);
+    if ((i === TARGET || i === pred) && show > 0.9) {
+      fill(60); noStroke(); textStyle(BOLD);
+      text(nf(pr[i] * 100, 1, 0) + "%", BAR_X + BAR_W + 5, y);
+      textStyle(NORMAL);
+    }
+  }
+  if (ph === 1) {     // loss phase: show the gap to the target (100%)
+    const y = nodeY(3, TARGET);
+    noFill(); stroke(40, 170, 90); strokeWeight(1.5);
+    rect(BAR_X, y - 6, BAR_W, 12, 2);
+    const a = 150 + 105 * sin(tt * PI * 4);
+    stroke(220, 60, 60, a); strokeWeight(3);
+    const w = BAR_W * pr[TARGET];
+    line(BAR_X + w, y + 11, BAR_X + BAR_W, y + 11);
+    noStroke(); fill(220, 60, 60); textSize(10); textAlign(LEFT, CENTER);
+    text("error", BAR_X + BAR_W - 24, y + 20);
+    if (pred !== TARGET) {
+      const yp = nodeY(3, pred);
+      noFill(); stroke(220, 60, 60, a); strokeWeight(1.5);
+      rect(BAR_X - 2, yp - 8, BAR_W + 4, 16, 3);
+    }
+  }
+  strokeWeight(1);
+}
+
+function drawPanel(done, ph) {
+  noStroke();
+  for (let i = 0; i < 4; i++) {
+    const x = 20 + i * 108, y = 352, w = 100, h = 26;
+    const active = started && i === ph;
+    fill(active ? color(...STEPS[i].col) : color(238));
+    rect(x, y, w, h, 13);
+    fill(active ? 255 : 120);
+    textAlign(CENTER, CENTER); textSize(12); textStyle(active ? BOLD : NORMAL);
+    text(STEPS[i].name, x + w / 2, y + h / 2);
+  }
+  textStyle(NORMAL);
+  fill(50); textAlign(LEFT, TOP); textSize(13);
+  const msg = done ? "After many epochs the network predicts 8 with high confidence. It has learned."
+                   : !started ? "Press Next to go through the steps one at a time, or Auto play to run them all."
+                   : STEPS[ph].desc;
+  text(msg, 22, 392, 425, 50);
+}
+
+function drawLossChart() {
+  const x0 = 470, y0 = 352, w = 215, h = 84;
+  noStroke(); fill(247); rect(x0, y0, w, h, 6);
+  fill(130); textSize(10); textAlign(RIGHT, TOP);
+  text("Loss over epochs", x0 + w - 6, y0 + 5);
+  stroke(190); strokeWeight(1);
+  line(x0 + 8, y0 + h - 8, x0 + w - 8, y0 + h - 8);
+  noFill(); stroke(140, 70, 190); strokeWeight(2);
+  beginShape();
+  for (let i = 0; i < hist.length; i++) {
+    vertex(x0 + 10 + i * ((w - 22) / TOTAL), y0 + h - 10 - constrain(hist[i] / 3.2, 0, 1) * (h - 28));
+  }
+  endShape();
+  if (hist.length) {
+    const i = hist.length - 1;
+    noStroke(); fill(140, 70, 190);
+    ellipse(x0 + 10 + i * ((w - 22) / TOTAL), y0 + h - 10 - constrain(hist[i] / 3.2, 0, 1) * (h - 28), 7);
+  }
+  strokeWeight(1);
+}
+</script>
+</body>
+</html>

@@ -420,6 +420,7 @@
 
 					</div>
 				</section>
+
 				<section data-auto-animate>
 					<h4>Step 1: Preparing the Data</h4>
 
@@ -439,17 +440,62 @@
 				<section data-auto-animate>
 					<h4>Step 1: Preparing the Data</h4>
 
-					<div>
-						<img style="width: 500px;" src="images/lec-11/mnist-03.png">
+					<div style="
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 25px;
+        margin-top: 20px;
+    ">
+
+						<!-- MNIST image -->
+						<img style="width: 460px; margin: 0;" src="images/lec-11/mnist-02.png">
+
+						<!-- Arrow -->
+						<div style="
+            font-size: 55px;
+            font-weight: bold;
+        ">
+							→
+						</div>
+
+						<!-- Numerical representation -->
+						<div style="text-align: center;">
+							<p class="size-70" style="margin-bottom: 8px;">
+								784 pixel values
+							</p>
+
+							<pre style="
+                font-size: 22px;
+                line-height: 1.45;
+                color: #7dd3fc;
+                background: #171717;
+                border: 1px solid #444;
+                border-radius: 8px;
+                padding: 12px 20px;
+                margin: 0;
+                text-align: center;
+            ">0
+0
+0
+38
+122
+209
+255
+244
+186
+79
+20
+0
+0
+⋮</pre>
+						</div>
 					</div>
 
-					<div class="size-80">
+					<div class="size-80" style="margin-top: 25px;">
 						<p>
-							Divide each pixel value by 255 to obtain values between 0 and 1.
+							The 28 × 28 image is converted into a vector of 784 values.
 						</p>
-
-
-
 					</div>
 				</section>
 
@@ -504,6 +550,7 @@
 0.31
 0.08
 0.00
+0.00
 ⋮</pre>
 						</div>
 					</div>
@@ -538,6 +585,8 @@
 					</div>
 					<br/>
 				</section>
+
+
 				<section>
 					<h4>Step 2: Building the Neural Network</h4>
 
@@ -561,6 +610,7 @@
 					</div>
 					<br/>
 				</section>
+
 				<section data-auto-animate>
 					<h4>Step 2: Building the Neural Network</h4>
 
@@ -585,8 +635,6 @@
 					<br/>
 				</section>
 				
-
-
 				<section data-auto-animate>
 					<h4>Step 3: Training the Neural Network</h4>
 
