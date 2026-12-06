@@ -30,49 +30,64 @@
 
 <body>
   <script>
+    const SPEED = 0.75;   // 1 = current speed, 0.5 = half speed, etc.
     const CYCLE = 12;
     const starts = [0.8, 2.6, 4.4, 6.2];
     const FEATURES = ['Upper loop', 'Lower loop', 'Vertical stroke', 'Diagonal', 'Horizontal bar', 'Left curve', 'Right curve', 'Bottom tail'];
 
-    // bitmaps: 10 rows x 8 cols
-    const DIGITS = [
-      {
-        d: 2, why: "Curve on top + diagonal + flat base → it’s a 2!",
-        feat: [0.3, 0.05, 0.1, 0.95, 0.9, 0.1, 0.7, 0.2], conf: { 7: 0.2 }
-      },
-      {
-        d: 4, why: "Diagonal + horizontal bar + vertical stroke → a 4!",
-        rows: ["......1.", ".....11.", "....1.1.", "...1..1.", "..1...1.", ".1111111", "......1.", "......1.", "......1.", "......1."],
-        feat: [0.1, 0.05, 0.9, 0.85, 0.9, 0.1, 0.1, 0.05], conf: { 9: 0.25 }
-      },
-      {
-        d: 0, why: "A tall closed curve (both loops) → it’s a 0!",
-        rows: ["..1111..", ".11..11.", "11....11", "1......1", "1......1", "1......1", "1......1", "11....11", ".11..11.", "..1111.."],
+    // What the network "sees" for each digit (shared by all versions of that digit)
+    const BASE = {
+      0: {
+        why: "A tall closed curve (both loops) → it’s a 0!",
         feat: [0.85, 0.85, 0.2, 0.1, 0.05, 0.75, 0.8, 0.05], conf: { 6: 0.2 }
       },
-      {
-        d: 7, why: "Horizontal bar + long diagonal → it’s a 7!",
-        rows: ["11111111", "......1.", ".....1..", ".....1..", "....1...", "....1...", "...1....", "...1....", "..1.....", "..1....."],
+      2: {
+        why: "Curve on top + diagonal + flat base → it’s a 2!",
+        feat: [0.3, 0.05, 0.1, 0.95, 0.9, 0.1, 0.7, 0.2], conf: { 7: 0.2 }
+      },
+      3: {
+        why: "Two curves bulging to the right → it’s a 3!",
+        feat: [0.4, 0.4, 0.05, 0.3, 0.3, 0.05, 0.95, 0.5], conf: { 5: 0.2, 8: 0.25 }
+      },
+      4: {
+        why: "Diagonal + horizontal bar + vertical stroke → a 4!",
+        feat: [0.1, 0.05, 0.9, 0.85, 0.9, 0.1, 0.1, 0.05], conf: { 9: 0.25 }
+      },
+      5: {
+        why: "Flat top + vertical stroke + curve below → it’s a 5!",
+        feat: [0.05, 0.5, 0.7, 0.1, 0.85, 0.3, 0.8, 0.3], conf: { 6: 0.2, 3: 0.15 }
+      },
+      7: {
+        why: "Horizontal bar + long diagonal → it’s a 7!",
         feat: [0.05, 0.05, 0.2, 0.95, 0.95, 0.1, 0.05, 0.6], conf: { 1: 0.15 }
       },
-      {
-        d: 7, img: 'seven2', why: "Horizontal bar + long diagonal → it’s a 7!",
-        feat: [0.05, 0.05, 0.25, 0.9, 0.9, 0.1, 0.05, 0.55], conf: { 1: 0.15 }
-      },
-      {
-        d: 8, why: "Loop on top + loop below → it’s an 8!",
-        rows: ["..1111..", ".11..11.", ".11..11.", "..1111..", ".11..11.", "11....11", "11....11", "11....11", ".11..11.", "..1111.."],
+      8: {
+        why: "Loop on top + loop below → it’s an 8!",
         feat: [0.95, 0.95, 0.1, 0.2, 0.05, 0.2, 0.85, 0.1], conf: { 3: 0.2, 0: 0.15 }
       }
+    };
+
+    // Order of the animation: [digit, image file]
+    const SEQUENCE = [
+      [0, 'zero.png'], [0, 'other-zero.png'],
+      [2, 'two.png'], [2, 'other-two.png'],
+      [3, 'three.png'], [3, 'other-three.png'],
+      [4, 'four.png'], [4, 'other-four.png'],
+      [5, 'five.png'], [5, 'other-five.png'],
+      [7, 'seven.png'], [7, 'other-seven.png'],
+      [8, 'eight.png'], [8, 'other-eight.png']
     ];
+
+    const DIGITS = SEQUENCE.map(([d, file]) => ({ d, file, ...BASE[d] }));
 
     let layers, W = [], SC = 1;
 
-    const IMG_FILES = { 4: 'four.png', 0: 'zero.png', 2: 'two.png', 7: 'seven.png', 8: 'eight.png', seven2: 'other-seven.png' };
     const IMGS = {};
 
     function preload() {
-      for (const d in IMG_FILES) IMGS[d] = loadImage(IMG_FILES[d]);
+      for (const D of DIGITS) {
+        if (!IMGS[D.file]) IMGS[D.file] = loadImage(D.file);
+      }
     }
 
     const TOP = 92, K = 0.954;          // where the diagram starts, and how much it's squashed
@@ -124,13 +139,47 @@
     const ease = x => x * x * (3 - 2 * x);
     const prog = (i, t) => constrain((t - starts[i]) / 1.5, 0, 1);
 
+    // Shuffled-deck picker: every image appears once per round, in random order,
+    // and the same digit never shows twice in a row (e.g. zero then other-zero)
+    let order = [], pos = 0, lastCycle = -1, current = null;
+
+    function nextDigit() {
+      if (pos >= order.length) {
+        // new round: Fisher-Yates shuffle of all indices
+        order = DIGITS.map((_, i) => i);
+        for (let i = order.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [order[i], order[j]] = [order[j], order[i]];
+        }
+        // if the new round starts with the same digit we just showed, swap in a different one
+        if (current && DIGITS[order[0]].d === current.d) {
+          const k = order.findIndex(i => DIGITS[i].d !== current.d);
+          [order[0], order[k]] = [order[k], order[0]];
+        }
+        pos = 0;
+      }
+      let idx = order[pos];
+      // avoid the same digit back-to-back inside a round
+      if (current && DIGITS[idx].d === current.d) {
+        const k = order.findIndex((i, p) => p > pos && DIGITS[i].d !== current.d);
+        if (k !== -1) {
+          [order[pos], order[k]] = [order[k], order[pos]];
+          idx = order[pos];
+        }
+      }
+      pos++;
+      return DIGITS[idx];
+    }
+
     function draw() {
       background(255);
       scale(SC);
-      const tt = millis() / 1000;
+      const tt = millis() / 1000 * SPEED;
       const t = tt % CYCLE;
-      const D = DIGITS[floor(tt / CYCLE) % DIGITS.length];
-      const fade = t > CYCLE - 1.2 ? constrain((CYCLE - t) / 1.2, 0, 1) : 1;
+      const cycle = floor(tt / CYCLE);
+      if (cycle !== lastCycle) { lastCycle = cycle; current = nextDigit(); }
+      const D = current;
+      const fade = 1;//t > CYCLE - 1.2 ? constrain((CYCLE - t) / 1.2, 0, 1) : 1;
       const st = i => ease(prog(i, t)) * fade;
 
       drawInputImage(D, t, fade);
@@ -182,7 +231,7 @@
       // yellow highlight on strongest feature neuron
       let best = 0;
       for (let i = 1; i < 8; i++) if (D.feat[i] > D.feat[best]) best = i;
-      const showHL = t > 7.2 && t < CYCLE - 1.2;
+      const showHL = t > 7.2 && t < CYCLE;//const showHL = t > 7.2 && t < CYCLE - 1.2;
       if (showHL) {
         const pulse = 0.6 + 0.4 * sin(millis() / 180);
         noFill(); stroke(255, 0, 0, 255 * pulse); strokeWeight(2.5);
@@ -225,11 +274,11 @@
 
     function drawInputImage(D, t, fade) {
       const x = 20, y = 100, w = 80, h = 81;
-      const img = IMGS[D.img ?? D.d];
-      const reveal = constrain((t - 0.2) / 0.9, 0, 1);
-      if (img && img.width > 0 && reveal > 0) {
-        tint(255, 255 * fade);
-        image(img, x, y, w, h * reveal, 0, 0, img.width, img.height * reveal);
+      const img = IMGS[D.file];
+      const a = constrain((t - 0.2) / 0.9, 0, 1);   // 0 → 1 over about a second
+      if (img && img.width > 0 && a > 0) {
+        tint(255, 255 * a);
+        image(img, x, y, w, h);
         noTint();
       }
       noFill(); stroke(91, 192, 222, 255 * fade); strokeWeight(2);
