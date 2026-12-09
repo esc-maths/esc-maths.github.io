@@ -768,31 +768,91 @@
 					</div>
 				</section>
 
-				<section>
+				<section data-auto-animate>
+					<h3>Neural networks</h3>
+
+					<div>
+						<img style="width: 55%;" src="images/lec-11/neuron.png">
+					</div>
+
+
+					<br />
+				</section>
+
+				<section data-auto-animate>
 					<h3>Neural networks</h3>
 
 					<table style="width: 100%;">
 						<tr>
-							<td style="width: 40%;">
-								<img class="fragment" data-fragment-index="0" style="width: 100%;"
+							<td style="width: 35%;">
+								<img style="width: 100%;"
 									src="images/lec-11/neuron.png">
 							</td>
-							<td style="width: 60%;">
-								<img class="fragment" data-fragment-index="1" style="width: 100%;"
+							<td style="width: 65%;">
+								<img style="width: 100%;"
 									src="images/lec-11/math-neuron.png">
 							</td>
 						</tr>
 					</table>
-					
+
 
 					<br />
+					<br />
 				</section>
-				<section>
+
+				<section data-auto-animate>
+					<h3>Neural networks</h3>
+
+					<table style="width: 100%; margin-top: -20px;">
+						<tr>
+							<td style="width: 62%;">
+								<div style="font-size: 70%; text-align: right;">
+									$z=\mathbf{w}^{T}\mathbf{x}+w_0\quad$
+								</div>
+							</td>
+							<td style="width: 5%; color: #797979;">
+								|
+							</td>
+							<td style="width: 35%;" class="fragment" data-fragment-index="1">
+								<div style="font-size: 70%; text-align: left;">
+									\(
+									\hat{y} =
+									\phi\left(\mathbf{w}^{T}\mathbf{x}+w_0\right).
+									\)
+								</div>
+							</td>
+						</tr>
+					</table>
+
+					<div style="width: 100%;">
+						<img style="width: 68%;" src="images/lec-11/math-neuron.png">
+					</div>
+
+					<div style="display: flex; align-items: right; justify-content:right; 
+                        text-align: right; margin: -100px 180px;">
+
+
+						<div style="width: 25%; font-size: 60%;" class="fragment" data-fragment-index="2">
+							\(\phi(z)=
+							\begin{cases}
+							1, &amp; z\geq 0,\\
+							0, &amp; z\lt 0.
+							\end{cases} \)
+						</div>
+
+
+					</div>
+
+					<br />
+					<br />
+				</section>
+
+				<section data-auto-animate>
 					<h3>Neural networks</h3>
 					<div class="r-stack" style="margin-top: -30px;">
-						<img class="fragment fade-out" data-fragment-index="0" style="width: 90%;"
+						<img class="fragment fade-out" data-fragment-index="0" style="width: 85%;"
 							src="images/lec-11/01-neural-network.png">
-						<img class="fragment fade-in" data-fragment-index="0" style="width: 90%;"
+						<img class="fragment fade-in" data-fragment-index="0" style="width: 85%;"
 							src="images/lec-11/02-deep-learning.png">
 					</div>
 					<div style="font-size: 0.45em; margin-top: -30px;">
