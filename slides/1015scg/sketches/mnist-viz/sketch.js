@@ -5,7 +5,7 @@ let gx = (750 - gridW) / 2;           // centred horizontally (179)
 let gy = 22;
 
 // Small image on the left
-let thumbSize = 100;
+let thumbSize = 70;
 let thumbX = 40;
 let thumbY = 140;
 
@@ -62,14 +62,14 @@ function setup() {
 
   // Checkboxes (hidden until the grid is displayed)
   showNumbers = createCheckbox(" Display pixel values", false);
-  showNumbers.position(gx, 438);
+  showNumbers.position(gx, 428);
   showNumbers.style("color", "#000000");
   showNumbers.style("font-size", "16px");
   showNumbers.style("font-family", "Arial");
   showNumbers.hide();
 
-  normalizeNumbers = createCheckbox(" Normalise pixel values (0–1)", false);
-  normalizeNumbers.position(gx, 464);
+  normalizeNumbers = createCheckbox(" Normalise pixel values (0 - 1)", false);
+  normalizeNumbers.position(gx, 454);
   normalizeNumbers.style("color", "#000000");
   normalizeNumbers.style("font-size", "16px");
   normalizeNumbers.style("font-family", "Arial");
@@ -77,9 +77,9 @@ function setup() {
 
   // Button below the small image
   toggleButton = createButton("Show pixel grid");
-  toggleButton.position(thumbX - 8, thumbY + thumbSize + 16);
+  toggleButton.position(thumbX - 20, thumbY + thumbSize + 226);
   toggleButton.style("font-family", "Arial");
-  toggleButton.style("font-size", "15px");
+  toggleButton.style("font-size", "14px");
   toggleButton.style("padding", "8px 14px");
   toggleButton.style("border", "1px solid #555");
   toggleButton.style("border-radius", "6px");
@@ -128,7 +128,7 @@ function draw() {
   noStroke();
   textAlign(LEFT, CENTER);
   textSize(14);
-  text("Original image", thumbX + 5, thumbY - 14);
+  text("Original image", thumbX - 10, thumbY - 14);
 
   image(thumb, thumbX, thumbY, thumbSize, thumbSize);
   noFill();
